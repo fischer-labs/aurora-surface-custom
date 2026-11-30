@@ -53,35 +53,31 @@ struct TimeGridView: View {
         let windowEnd = cal.date(byAdding: .day, value: byPeople ? 1 : days, to: firstDay)!
         let items = CalItem.build(store: store, prefs: prefs, device: device, from: firstDay, to: windowEnd)
         GeometryReader { geo in
-            // Day columns fit the screen; People columns keep a readable width and scroll sideways.
-            let fit = (geo.size.width - TimeGridView.gutter) / CGFloat(max(cols.count, 1))
-            let colWidth = byPeople ? max(fit, 88) : fit
-            let contentWidth = TimeGridView.gutter + colWidth * CGFloat(cols.count)
+            // Columns always fit the screen width (narrow blocks wrap their titles); only the hours scroll.
+            // (A sideways-scrolling People view was tried; on iOS 26 the outer scroll view picked up
+            // safe-area insets under the toolbar and pushed the grid down, so it was reverted.)
+            let colWidth = (geo.size.width - TimeGridView.gutter) / CGFloat(max(cols.count, 1))
             let start = scrollHour(items)
-            ScrollView(.horizontal, showsIndicators: false) {
-                VStack(spacing: 0) {
-                    header(cols, colWidth: colWidth)
-                    allDayRow(cols, items: items, colWidth: colWidth)
-                    Divider()
-                    ScrollViewReader { proxy in
-                        ScrollView(.vertical, showsIndicators: false) {
-                            ZStack(alignment: .topLeading) {
-                                hourLines(width: contentWidth)
-                                ForEach(Array(cols.enumerated()), id: \.element.id) { idx, col in
-                                    columnBody(col, items: timedItems(for: col, in: items), width: colWidth, showNowDot: idx == 0 || !byPeople)
-                                        .frame(width: colWidth, height: TimeGridView.hourHeight * 24)
-                                        .offset(x: TimeGridView.gutter + CGFloat(idx) * colWidth)
-                                }
+            VStack(spacing: 0) {
+                header(cols, colWidth: colWidth)
+                allDayRow(cols, items: items, colWidth: colWidth)
+                Divider()
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical, showsIndicators: false) {
+                        ZStack(alignment: .topLeading) {
+                            hourLines(width: geo.size.width)
+                            ForEach(Array(cols.enumerated()), id: \.element.id) { idx, col in
+                                columnBody(col, items: timedItems(for: col, in: items), width: colWidth, showNowDot: idx == 0 || !byPeople)
+                                    .frame(width: colWidth, height: TimeGridView.hourHeight * 24)
+                                    .offset(x: TimeGridView.gutter + CGFloat(idx) * colWidth)
                             }
-                            .frame(width: contentWidth, height: TimeGridView.hourHeight * 24, alignment: .topLeading)
                         }
-                        .onAppear { proxy.scrollTo(start, anchor: .top) }
-                        .onChange(of: anchor) { _, _ in proxy.scrollTo(scrollHour(CalItem.build(store: store, prefs: prefs, device: device, from: firstDay, to: cal.date(byAdding: .day, value: byPeople ? 1 : days, to: firstDay)!)), anchor: .top) }
+                        .frame(width: geo.size.width, height: TimeGridView.hourHeight * 24, alignment: .topLeading)
                     }
+                    .onAppear { proxy.scrollTo(start, anchor: .top) }
+                    .onChange(of: anchor) { _, _ in proxy.scrollTo(scrollHour(CalItem.build(store: store, prefs: prefs, device: device, from: firstDay, to: cal.date(byAdding: .day, value: byPeople ? 1 : days, to: firstDay)!)), anchor: .top) }
                 }
-                .frame(width: contentWidth, height: geo.size.height, alignment: .top)
             }
-            .scrollDisabled(contentWidth <= geo.size.width + 1)
             .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
         }
         .gesture(DragGesture(minimumDistance: 40).onEnded { v in

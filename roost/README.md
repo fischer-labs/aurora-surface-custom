@@ -64,7 +64,7 @@ ROOST_TEST_SERVER=http://127.0.0.1:8099 swift test   # + live round-trip against
                                       #   started with ROOST_SETUP_CODE=off ROOST_RATE_LIMIT=off
 
 # iOS app (macOS + Xcode 26)
-cd ios && xcodegen && open Roost.xcodeproj
+cd ios && open Roost.xcodeproj           # committed; after adding/removing files run `xcodegen` to regenerate
 ```
 
 CI (`.github/workflows/roost-ios.yml`) builds the iOS app on a GitHub macOS runner, runs RoostKit tests, and captures Simulator screenshots of a demo family. It only runs for this branch and never touches the Aurora image build.
