@@ -53,32 +53,39 @@ struct TimeGridView: View {
         let windowEnd = cal.date(byAdding: .day, value: byPeople ? 1 : days, to: firstDay)!
         let items = CalItem.build(store: store, prefs: prefs, device: device, from: firstDay, to: windowEnd)
         GeometryReader { geo in
-            // Columns always fit the screen width (narrow blocks wrap their titles); only the hours scroll.
-            // (A sideways-scrolling People view was tried; on iOS 26 the outer scroll view picked up
-            // safe-area insets under the toolbar and pushed the grid down, so it was reverted.)
-            let colWidth = (geo.size.width - TimeGridView.gutter) / CGFloat(max(cols.count, 1))
+            // Day columns fit the screen (narrow blocks wrap their titles). People columns keep a
+            // readable 88 pt and scroll sideways when the family doesn't fit; only the hours scroll vertically.
+            let fit = (geo.size.width - TimeGridView.gutter) / CGFloat(max(cols.count, 1))
+            let colWidth = byPeople ? max(fit, 88) : fit
+            let contentWidth = TimeGridView.gutter + colWidth * CGFloat(cols.count)
             let start = scrollHour(items)
-            VStack(spacing: 0) {
+            let grid = VStack(spacing: 0) {
                 header(cols, colWidth: colWidth)
                 allDayRow(cols, items: items, colWidth: colWidth)
                 Divider()
                 ScrollViewReader { proxy in
                     ScrollView(.vertical, showsIndicators: false) {
                         ZStack(alignment: .topLeading) {
-                            hourLines(width: geo.size.width)
+                            hourLines(width: contentWidth)
                             ForEach(Array(cols.enumerated()), id: \.element.id) { idx, col in
                                 columnBody(col, items: timedItems(for: col, in: items), width: colWidth, showNowDot: idx == 0 || !byPeople)
                                     .frame(width: colWidth, height: TimeGridView.hourHeight * 24)
                                     .offset(x: TimeGridView.gutter + CGFloat(idx) * colWidth)
                             }
                         }
-                        .frame(width: geo.size.width, height: TimeGridView.hourHeight * 24, alignment: .topLeading)
+                        .frame(width: contentWidth, height: TimeGridView.hourHeight * 24, alignment: .topLeading)
                     }
                     .onAppear { proxy.scrollTo(start, anchor: .top) }
                     .onChange(of: anchor) { _, _ in proxy.scrollTo(scrollHour(CalItem.build(store: store, prefs: prefs, device: device, from: firstDay, to: cal.date(byAdding: .day, value: byPeople ? 1 : days, to: firstDay)!)), anchor: .top) }
                 }
             }
-            .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+            .frame(width: contentWidth, height: geo.size.height, alignment: .top)
+            if contentWidth > geo.size.width + 1 {
+                ScrollView(.horizontal, showsIndicators: false) { grid }
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+            } else {
+                grid
+            }
         }
         .gesture(DragGesture(minimumDistance: 40).onEnded { v in
             guard abs(v.translation.width) > abs(v.translation.height) * 1.5 else { return }
@@ -102,7 +109,9 @@ struct TimeGridView: View {
 
     private func header(_ cols: [Column], colWidth: CGFloat) -> some View {
         HStack(spacing: 0) {
-            Color.clear.frame(width: TimeGridView.gutter)
+            // A zero-height spacer: a bare Color.clear grows vertically and made the header
+            // take half the screen, pushing the hours down.
+            Color.clear.frame(width: TimeGridView.gutter, height: 0)
             ForEach(cols) { c in
                 VStack(spacing: 2) {
                     if let m = c.member {
@@ -125,6 +134,7 @@ struct TimeGridView: View {
             }
         }
         .padding(.vertical, 6)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func allDayRow(_ cols: [Column], items: [CalItem], colWidth: CGFloat) -> some View {
